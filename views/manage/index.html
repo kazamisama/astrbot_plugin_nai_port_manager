@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>生成记录 · NovelAI</title>
+    <link rel="stylesheet" href="./style.css">
+    <script defer src="./gallery.js"></script>
+    <script defer src="./templates.js"></script>
+    <script defer src="./comparison.js"></script>
+    <script defer src="./manage.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1 id="page-heading">生成记录</h1>
+        <form id="lookup">
+          <label for="run-id">记录编号</label>
+          <div class="lookup-fields">
+            <input id="run-id" name="run_id" type="search" required autocomplete="off" placeholder="输入聊天中收到的编号">
+            <button class="primary" type="submit">查详情</button>
+          </div>
+        </form>
+      </header>
+      <nav class="tabs" aria-label="管理视图">
+        <button id="records-tab" type="button" aria-pressed="true">生成记录</button>
+        <button id="gallery-tab" type="button" aria-pressed="false">图库</button>
+        <button id="templates-tab" type="button" aria-pressed="false">模板</button>
+      </nav>
+      <div class="workspace" id="records-view">
+        <section class="panel" aria-labelledby="list-title">
+          <div class="panel-head">
+            <h2 id="list-title">近期记录</h2>
+            <button id="refresh" type="button">刷新</button>
+          </div>
+          <div id="list-status" role="status"></div>
+          <ul id="records"></ul>
+          <nav aria-label="记录分页" hidden id="pagination">
+            <button id="previous" type="button">上一页</button>
+            <span id="page-number"></span>
+            <button id="next" type="button">下一页</button>
+          </nav>
+        </section>
+        <section class="panel" aria-labelledby="detail-title">
+          <div class="panel-head detail-head"><h2 tabindex="-1" id="detail-title">记录详情</h2><span id="detail-meta"></span></div>
+          <div id="detail-status" role="status">从列表选择记录，或输入记录编号查询。</div>
+          <div id="detail" hidden>
+            <div id="record-error" role="status" class="error" hidden></div>
+            <div id="record-media">
+              <div id="result-image" hidden></div>
+              <section id="input-section" aria-labelledby="input-heading" hidden>
+                <h3 id="input-heading">输入素材</h3>
+                <div id="input-cards"></div>
+              </section>
+            </div>
+            <div id="record-prompt" hidden>
+              <h3>正向提示词</h3><p id="prompt-text"></p>
+            </div>
+            <div id="record-settings"></div>
+            <div id="compare-actions" class="image-actions" hidden>
+              <button id="compare-previous" type="button" hidden>与上一张对比</button>
+              <button id="compare-source" type="button" hidden>与模板来源图对比</button>
+              <button id="compare-other" type="button">与其他记录对比</button>
+            </div>
+            <div id="source-actions" class="image-actions"></div>
+            <details id="technical">
+              <summary>技术详情</summary>
+              <dl id="facts"></dl>
+              <h3>实际请求参数</h3>
+              <pre id="payload"></pre>
+            </details>
+          </div>
+        </section>
+      </div>
+      <section id="gallery-view" hidden aria-label="图库">
+        <div class="gallery-filters">
+          <label>图片类型
+            <select id="gallery-kind">
+              <option value="">全部图片</option>
+              <option value="generate">文生图</option><option value="img2img">图生图</option>
+              <option value="infill">局部重绘</option><option value="upscale">放大</option>
+              <option value="bg-removal">去背景</option><option value="lineart">线稿</option><option value="sketch">草稿</option><option value="colorize">上色</option><option value="emotion">表情修改</option><option value="declutter">清理杂物</option><option value="shaft-preview">离线伞杆预览</option>
+              <option value="source">上传原图</option><option value="mask">蒙版</option>
+            </select>
+          </label>
+          <label>记录日期（UTC）<input id="gallery-day" type="date"></label>
+          <button id="gallery-refresh" type="button">刷新</button>
+        </div>
+        <p role="status" id="gallery-status"></p>
+        <div class="gallery-grid" id="gallery-grid"></div>
+        <nav id="gallery-pages" aria-label="图库分页" hidden>
+          <button type="button" id="gallery-prev">上一页</button>
+          <span id="gallery-page"></span>
+          <button type="button" id="gallery-next">下一页</button>
+        </nav>
+      </section>
+      <section class="workspace" id="templates-view" hidden aria-label="文生图模板">
+        <section class="panel">
+          <div class="panel-head"><h2>模板库</h2><button id="tpl-new" type="button">新建模板</button></div>
+          <button id="tpl-refresh" type="button">刷新列表</button>
+          <ul id="tpl-list"></ul>
+          <p role="status" id="tpl-list-status"></p>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2 id="tpl-title">模板详情</h2><select aria-label="模板版本" id="tpl-version" hidden></select></div>
+          <p id="tpl-status" role="status">选择模板，或从一条文生图记录另存。</p>
+          <form id="tpl-form" hidden>
+            <fieldset id="tpl-fields">
+              <label>名称<input id="tpl-name" required maxlength="80"></label>
+              <label>正向提示词<textarea id="tpl-prompt" required rows="4" placeholder="watercolor portrait of {{subject}}"></textarea></label>
+              <button type="button" id="tpl-subject">将选中文字设为主体变量</button>
+              <label>负向提示词<textarea id="tpl-negative" rows="2"></textarea></label>
+              <div class="tpl-settings">
+                <label>模型<select id="tpl-model"><option value="nai-diffusion-4-5-full">V4.5 Full</option><option value="nai-diffusion-5-full">V5 Full</option></select></label>
+                <label>尺寸<select id="tpl-size"><option>832x1216</option><option>1216x832</option><option>1024x1024</option></select></label>
+                <label>采样步数<input id="tpl-steps" type="number" min="1" max="50" required></label>
+                <label>提示词引导值<input id="tpl-scale" type="number" min="0.01" max="30" step="any" required></label>
+                <label>种子<input id="tpl-seed" type="number" min="0" max="4294967295" placeholder="留空则每次随机"></label>
+              </div>
+              <button type="button" id="tpl-use-seed" hidden>使用来源记录的种子</button>
+              <div id="tpl-reference" hidden>
+                <p id="tpl-reference-id"></p>
+                <label><span id="tpl-strength-label">参考强度</span><input id="tpl-strength" type="number" min="0" max="5" step="any"></label>
+                <div id="tpl-style-field" hidden>
+                  <p id="tpl-style-id"></p>
+                  <label>画风强度<input id="tpl-style-strength" type="number" min="0" max="5" step="any"></label>
+                </div>
+                <label id="tpl-outfit-field" hidden><input id="tpl-same-outfit" type="checkbox"> 优先保留同款服装</label>
+              </div>
+              <p id="tpl-sampling"></p>
+            </fieldset>
+            <div id="tpl-variables"></div>
+            <div class="image-actions">
+              <button id="tpl-preview" type="button">预览展开结果</button>
+              <button id="tpl-save" class="primary" type="submit">保存模板</button>
+              <button id="tpl-archive" type="button" hidden>归档</button>
+            </div>
+            <pre id="tpl-rendered" hidden></pre>
+            <details id="tpl-diff" hidden><summary>与上一版本的差异</summary><pre id="tpl-diff-text"></pre></details>
+          </form>
+        </section>
+      </section>
+      <dialog id="compare-dialog" aria-labelledby="compare-title">
+        <div class="panel-head"><h2 id="compare-title">生成记录对比</h2><button id="compare-close" type="button">关闭</button></div>
+        <form id="compare-form">
+          <label for="compare-id">对照记录编号</label>
+          <div class="lookup-fields">
+            <input id="compare-id" type="search" placeholder="输入 run_… 编号" required autocomplete="off">
+            <button class="primary" type="submit">对比</button>
+          </div>
+        </form>
+        <p id="compare-status" role="status"></p>
+        <div id="compare-result" hidden>
+          <div class="compare-images">
+            <figure><figcaption><strong id="compare-left-title">对照图</strong><span id="compare-left-id"></span></figcaption>
+              <img id="compare-left" alt="对照记录的生成结果"></figure>
+            <figure><figcaption><strong>当前图</strong><span id="compare-right-id"></span></figcaption>
+              <img id="compare-right" alt="当前记录的生成结果"></figure>
+          </div>
+          <h3>实际生成参数差异</h3>
+          <p id="compare-equal" hidden>两条记录的实际生成参数相同。</p>
+          <table id="compare-table" aria-label="实际生成参数差异">
+            <thead><tr><th scope="col">参数</th><th scope="col">对照图</th><th scope="col">当前图</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </dialog>
+      <dialog id="image-dialog" aria-labelledby="image-title">
+        <div class="panel-head"><h2 id="image-title">图片预览</h2><button type="button" id="image-close">关闭</button></div>
+        <img id="image-preview" alt="所选图片预览" hidden>
+        <p id="image-info"></p>
+        <input id="image-id" aria-label="图片编号" readonly>
+        <div class="image-actions">
+          <button type="button" id="image-copy">复制编号</button>
+          <button type="button" id="image-download">下载原文件</button>
+          <button type="button" id="image-record">查看记录</button>
+        </div>
+        <div id="image-derived"></div>
+        <p id="image-status" role="status"></p>
+      </dialog>
+    </main>
+  </body>
+</html>

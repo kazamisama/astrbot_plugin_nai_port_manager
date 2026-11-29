@@ -1,0 +1,9 @@
+name: astrbot_plugin_nai_port_manager
+display_name: NovelAI 图像管理
+desc: 在聊天中用 NovelAI 生图、参考画风或角色、改图、放大、去背景、提取线稿、转成草稿、上色、修改表情或清理杂物，在 Dashboard 管理模板并追溯每张作品的来源。
+version: 0.22.0
+author: astrbot_plugin_nai_port_manager contributors
+astrbot_version: ">=4.29.3,<5"
+views:
+  - name: manage
+    title: 生成记录

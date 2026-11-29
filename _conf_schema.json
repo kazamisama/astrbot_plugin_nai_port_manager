@@ -1,0 +1,57 @@
+{
+  "access": {
+    "description": "账号与访问",
+    "type": "object",
+    "items": {
+      "owner_identity": {
+        "description": "账号持有人的聊天身份",
+        "type": "string",
+        "default": "",
+        "hint": "填写「平台实例 ID:发送者 ID」。首次在聊天中发送 /nai 时会显示当前身份。"
+      },
+      "dashboard_username": {
+        "description": "可查记录的 Dashboard 用户名",
+        "type": "string",
+        "default": "",
+        "hint": "留空时使用当前 AstrBot 实例管理员的登录名。如需指定账号，填写该账号的 Dashboard 登录名。"
+      },
+      "api_token": {
+        "description": "NovelAI Persistent API Token",
+        "type": "string",
+        "secret": true,
+        "default": "",
+        "hint": "优先读取 AstrBot 进程的 NOVELAI_API_TOKEN。此处可作为备选，面板掩码显示，配置文件以明文保存。"
+      }
+    }
+  },
+  "generation": {
+    "description": "生成默认值",
+    "type": "object",
+    "items": {
+      "model": {
+        "description": "文生图模型",
+        "type": "string",
+        "default": "nai-diffusion-4-5-full",
+        "options": ["nai-diffusion-4-5-full", "nai-diffusion-5-full"],
+        "hint": "仅影响文生图。修改、局部重绘和放大各自使用对应模型。"
+      },
+      "size": {
+        "description": "图片尺寸",
+        "type": "string",
+        "default": "832x1216",
+        "options": ["832x1216", "1216x832", "1024x1024"]
+      },
+      "steps": {
+        "description": "采样步数",
+        "type": "int",
+        "default": 23,
+        "slider": {"min": 1, "max": 50, "step": 1}
+      },
+      "negative_prompt": {
+        "description": "负向提示词",
+        "type": "text",
+        "default": ""
+      }
+    }
+  }
+}

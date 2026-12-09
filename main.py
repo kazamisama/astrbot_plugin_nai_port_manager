@@ -17,7 +17,7 @@ from .edit_image import IMAGE_ID, finish_inpaint, prepare_protected_cutout, read
 from .novelai import (
     DIRECTOR_OPERATIONS, INPAINT_MODEL, MODEL, V5_MODEL, GenerationError, build_payload, build_reference_payload,
     change_emotion, colorize_image, emotion_parameters, extract_line_art, finish_cutout, generate_image,
-    declutter_image, remove_background, sketch_image, upscale_image,
+    declutter_image, relay_base_url, remove_background, sketch_image, upscale_image,
 )
 from .reroll import prepare_variation
 from .shaft_preview import shaft_preview_png
@@ -83,7 +83,14 @@ class NovelAIImagePlugin(Star):
         defaults = config["generation"]
         self.owner = access["owner_identity"].strip()
         self.dashboard_user = access["dashboard_username"].strip()
-        self.token = (os.environ.get("NOVELAI_API_TOKEN") or access["api_token"]).strip()
+        self.base_url = relay_base_url(access.get("relay_base_url", ""))
+        station_key = access.get("relay_key", "").strip()
+        if station_key and not self.base_url:
+            raise ValueError("填写站内 Key 时也需要填写中转地址。")
+        if self.base_url:
+            self.token = station_key
+        else:
+            self.token = (os.environ.get("NOVELAI_API_TOKEN") or access["api_token"]).strip()
         sizes = {"832x1216": (832, 1216), "1216x832": (1216, 832), "1024x1024": (1024, 1024)}
         size = defaults["size"]
         if size not in sizes:
@@ -577,7 +584,7 @@ class NovelAIImagePlugin(Star):
         if error:
             return {"message": error}
         if not self.token and operation != "shaft-preview":
-            return {"message": "尚未配置 NovelAI Persistent API Token。"}
+            return {"message": "尚未配置中转站内 Key。" if self.base_url else "尚未配置 NovelAI Persistent API Token。"}
         if operation == "reprompt" and (not isinstance(prompt, str) or not prompt.strip()):
             return {"message": "请在“只改提示词”后填写新的正向提示词。"}
         if not isinstance(prompt, str) or (
@@ -737,20 +744,20 @@ class NovelAIImagePlugin(Star):
                 if operation in ("colorize", "emotion"):
                     body.update(prompt=payload["prompt"], defry=payload["defry"])
                     render = change_emotion if operation == "emotion" else colorize_image
-                    png = await render(self.token, body)
+                    png = await render(self.token, body, base_url=self.base_url)
                 elif operation == "lineart":
-                    png = await extract_line_art(self.token, body)
+                    png = await extract_line_art(self.token, body, base_url=self.base_url)
                 elif operation == "sketch":
-                    png = await sketch_image(self.token, body)
+                    png = await sketch_image(self.token, body, base_url=self.base_url)
                 elif operation == "declutter":
-                    png = await declutter_image(self.token, body)
+                    png = await declutter_image(self.token, body, base_url=self.base_url)
                 else:
-                    variants = await remove_background(self.token, body, source.display_size)
+                    variants = await remove_background(self.token, body, source.display_size, base_url=self.base_url)
                     png = variants.pop("masked")
             elif operation == "upscale":
                 body = {"model": payload["model"], "image": source.encoded,
                         "declared_blur_sigma": payload["declared_blur_sigma"]}
-                png = await upscale_image(self.token, body, source.display_size)
+                png = await upscale_image(self.token, body, source.display_size, base_url=self.base_url)
             else:
                 payload.pop("protected_cutout", None)  # Local provenance is already archived.
                 if references:
@@ -763,7 +770,7 @@ class NovelAIImagePlugin(Star):
                     payload["parameters"]["image"] = source.encoded
                 if mask:
                     payload["parameters"]["mask"] = mask.encoded
-                png = await generate_image(self.token, payload)
+                png = await generate_image(self.token, payload, base_url=self.base_url)
                 if operation == "cutout":
                     png = await asyncio.to_thread(finish_cutout, png, (source.width, source.height),
                                                   source.content_box, source.display_size, source.protected_png)

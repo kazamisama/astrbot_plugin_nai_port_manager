@@ -181,7 +181,7 @@ class M1IntegrationTests(PluginFixture):
         entered = asyncio.Event()
         release = asyncio.Event()
 
-        async def generate(*args):
+        async def generate(*args, **kwargs):
             entered.set()
             await release.wait()
             return PNG

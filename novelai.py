@@ -7,6 +7,8 @@ import re
 import zipfile
 import zlib
 from io import BytesIO
+from ipaddress import ip_address
+from urllib.parse import urlsplit
 from pathlib import PurePosixPath
 
 import aiohttp
@@ -35,6 +37,30 @@ class GenerationError(Exception):
     def __init__(self, message: str, *, uncertain: bool = False):
         super().__init__(message)
         self.uncertain = uncertain
+
+
+def relay_base_url(value: str) -> str:
+    if not value.strip():
+        return ""
+    base = value.strip().rstrip("/")
+    try:
+        url = urlsplit(base)
+        host = url.hostname
+        port = url.port
+        if (url.scheme not in {"http", "https"} or not host or url.username is not None
+                or url.password is not None or "?" in base or "#" in base or "\\" in base
+                or any(c.isspace() or ord(c) < 32 for c in base) or port == 0):
+            raise ValueError
+        host = host.rstrip(".").lower()
+        if host == "novelai.net" or host.endswith(".novelai.net"):
+            raise ValueError
+        if url.scheme == "http" and host != "localhost":
+            ip = ip_address(host)
+            if not (ip.is_loopback or ip.is_private and not (ip.is_unspecified or ip.is_link_local or ip.is_reserved)):
+                raise ValueError
+    except ValueError:
+        raise ValueError("中转地址须为自有 HTTPS 地址或回环、内网 HTTP 地址，例如 http://127.0.0.1:13000/nai。") from None
+    return base
 
 
 def build_payload(
@@ -135,8 +161,8 @@ def single_reference(payload):
     return next(iter(refs.values())) if len(refs) == 1 else None
 
 
-async def generate_image(token: str, payload: dict) -> bytes:
-    return await _post_image(GENERATE_URL, token, payload)
+async def generate_image(token: str, payload: dict, *, base_url: str = "") -> bytes:
+    return await _post_image(GENERATE_URL, token, payload, base_url)
 
 
 def finish_cutout(png, wire_size, content_box, display_size, protected_png=None):
@@ -172,33 +198,33 @@ def finish_cutout(png, wire_size, content_box, display_size, protected_png=None)
         raise GenerationError("无法解码 V5 返回的透明 PNG。") from exc
 
 
-async def upscale_image(token: str, payload: dict, input_size: tuple[int, int]) -> bytes:
-    png = await _post_image(UPSCALE_URL, token, payload)
+async def upscale_image(token: str, payload: dict, input_size: tuple[int, int], *, base_url: str = "") -> bytes:
+    png = await _post_image(UPSCALE_URL, token, payload, base_url)
     with Image.open(BytesIO(png), formats=["PNG"]) as image:
         if image.width <= input_size[0] or image.height <= input_size[1]:
             raise GenerationError("NovelAI 已响应，但输出宽高没有同时增加。", uncertain=True)
     return png
 
 
-async def _post_image(endpoint: str, token: str, payload: dict) -> bytes:
-    body = await _post_bytes(endpoint, token, payload, "application/json")
+async def _post_image(endpoint: str, token: str, payload: dict, base_url: str) -> bytes:
+    body = await _post_bytes(endpoint, token, payload, "application/json", base_url=base_url)
     return _decode_png(body)
 
 
-async def extract_line_art(token: str, payload: dict) -> bytes:
-    return await _director_png(token, payload, "线稿")
+async def extract_line_art(token: str, payload: dict, *, base_url: str = "") -> bytes:
+    return await _director_png(token, payload, "线稿", base_url)
 
 
-async def sketch_image(token: str, payload: dict) -> bytes:
-    return await _director_png(token, payload, "草稿")
+async def sketch_image(token: str, payload: dict, *, base_url: str = "") -> bytes:
+    return await _director_png(token, payload, "草稿", base_url)
 
 
-async def declutter_image(token: str, payload: dict) -> bytes:
-    return await _director_png(token, payload, "清理杂物")
+async def declutter_image(token: str, payload: dict, *, base_url: str = "") -> bytes:
+    return await _director_png(token, payload, "清理杂物", base_url)
 
 
-async def colorize_image(token: str, payload: dict) -> bytes:
-    return await _director_png(token, payload, "上色")
+async def colorize_image(token: str, payload: dict, *, base_url: str = "") -> bytes:
+    return await _director_png(token, payload, "上色", base_url)
 
 
 def emotion_parameters(expression, strength, prompt):
@@ -212,21 +238,23 @@ def emotion_parameters(expression, strength, prompt):
     return {"prompt": f"{emotion};;{prompt}", "defry": strength}
 
 
-async def change_emotion(token: str, payload: dict) -> bytes:
-    return await _director_png(token, payload, "表情")
+async def change_emotion(token: str, payload: dict, *, base_url: str = "") -> bytes:
+    return await _director_png(token, payload, "表情", base_url)
 
 
-async def _director_png(token, payload, label):
-    body = await _post_bytes(AUGMENT_URL, token, payload, "application/zip")
+async def _director_png(token, payload, label, base_url):
+    body = await _post_bytes(AUGMENT_URL, token, payload, "application/zip", base_url=base_url)
     return await asyncio.to_thread(_decode_director_png, body, label)
 
 
-async def remove_background(token, payload, display_size):
-    body = await _post_bytes(AUGMENT_URL, token, payload, "application/zip")
+async def remove_background(token, payload, display_size, *, base_url=""):
+    body = await _post_bytes(AUGMENT_URL, token, payload, "application/zip", base_url=base_url)
     return await asyncio.to_thread(_decode_cutouts, body, (payload["width"], payload["height"]), display_size)
 
 
-async def _post_bytes(endpoint: str, token: str, payload: dict, accept: str) -> bytes:
+async def _post_bytes(endpoint: str, token: str, payload: dict, accept: str, *, base_url: str = "") -> bytes:
+    if base_url:
+        endpoint = base_url + urlsplit(endpoint).path
     headers = {"Authorization": f"Bearer {token}", "Accept": accept}
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120)) as session:
@@ -234,6 +262,15 @@ async def _post_bytes(endpoint: str, token: str, payload: dict, accept: str) -> 
                 endpoint, json=payload, headers=headers, allow_redirects=False,
             ) as response:
                 if response.status != 201 and response.status != 200:
+                    if base_url and response.status in (401, 503):
+                        try:
+                            message = (await response.json())["error"]["message"]
+                        except (aiohttp.ContentTypeError, ValueError, KeyError, TypeError):
+                            message = None
+                        if response.status == 401 and message == "Invalid station key.":
+                            raise GenerationError("中转 HTTP 401，站内 Key 无效。")
+                        if response.status == 503 and message == "Upstream credentials are not configured.":
+                            raise GenerationError("中转 HTTP 503，本机尚未配置 NovelAI Token。")
                     raise _http_error(response.status)
                 body = await response.read()
     except aiohttp.ClientConnectorError:

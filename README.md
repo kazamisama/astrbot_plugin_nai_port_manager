@@ -6,7 +6,9 @@ AstrBot 插件 `astrbot_plugin_nai_port_manager`。在聊天中用 NovelAI V4.5 
 
 1. 将插件目录放在 AstrBot 的 `data/plugins/astrbot_plugin_nai_port_manager/`，由 AstrBot 加载。在控制台的“插件”中打开“NovelAI 图像管理”。开发使用 AstrBot 4.29.3。
 2. 在接入的聊天平台发送 `/nai`。首次使用会显示当前聊天身份，例如 `webchat:用户名`。把提示中的完整值填入插件配置里的“账号持有人的聊天身份”。此绑定用于限定谁能调用该 NovelAI 账号。
-3. 为 AstrBot 进程配置 `NOVELAI_API_TOKEN`，值为账号持有人的 NovelAI Persistent API Token。也可在插件配置的掩码字段中填写。环境变量优先；掩码字段会保存在 AstrBot 的配置文件中。
+3. 使用中转时，在“账号与访问”填写 AstrBot 能访问的 NAI 中转地址和该中转的站内 Key。跨主机部署可填自有 HTTPS 入口，例如 `https://relay.example.com/nai`。中转在 AstrBot 所在主机的回环端口提供服务时，可填 `http://127.0.0.1:13000/nai`。容器内的回环地址指向容器自身。NovelAI 官方 Token 由中转服务读取。
+
+   直连部署请留空上述两项，为 AstrBot 进程配置 `NOVELAI_API_TOKEN`，值为账号持有人的 NovelAI Persistent API Token。也可在插件配置的掩码字段中填写。环境变量优先；掩码字段会保存在 AstrBot 的配置文件中。
 4. 使用 AstrBot 实例管理员登录 WebUI，即可打开插件管理页。需要指定账号时，在“可查记录的 Dashboard 用户名”填写其登录名并保存。若刚修改了进程环境变量，需要让 AstrBot 在新环境中启动。
 
 ## 生图与重发
@@ -151,7 +153,9 @@ Dashboard 分别列出角色参考图和画风参考图，可逐张预览、下�
 | --- | --- | --- |
 | `access.owner_identity` | 空 | 有权生图的聊天身份，格式为平台实例 ID 加冒号和发送者 ID |
 | `access.dashboard_username` | 空 | 留空时继承当前实例管理员；填写时，仅指定的 Dashboard 登录名可访问 |
-| `access.api_token` | 空 | 未设置环境变量时使用的 NovelAI 令牌 |
+| `access.relay_base_url` | 空 | 自有中转的 NAI 基址，含路径前缀，例如 `http://127.0.0.1:13000/nai` |
+| `access.relay_key` | 空 | 发送给该中转的站内 Key |
+| `access.api_token` | 空 | 直连且未设置环境变量时使用的 NovelAI 令牌 |
 | `generation.model` | `nai-diffusion-4-5-full` | 文生图模型，可切换为 `nai-diffusion-5-full` |
 | `generation.size` | `832x1216` | 可选竖幅、横幅 `1216x832` 或方图 `1024x1024` |
 | `generation.steps` | `23` | 采样步数，插件接受 1 至 50 |

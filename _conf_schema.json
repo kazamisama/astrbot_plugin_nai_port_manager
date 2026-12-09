@@ -15,6 +15,19 @@
         "default": "",
         "hint": "留空时使用当前 AstrBot 实例管理员的登录名。如需指定账号，填写该账号的 Dashboard 登录名。"
       },
+      "relay_base_url": {
+        "description": "NAI 中转地址",
+        "type": "string",
+        "default": "",
+        "hint": "填写 AstrBot 可访问的 NAI 中转基址，如 https://relay.example.com/nai。留空时直连 NovelAI。"
+      },
+      "relay_key": {
+        "description": "中转站内 Key",
+        "type": "string",
+        "secret": true,
+        "default": "",
+        "hint": "填写本机中转签发的独立 Key。启用中转后插件只使用此 Key。保存到 AstrBot 配置文件时为明文。"
+      },
       "api_token": {
         "description": "NovelAI Persistent API Token",
         "type": "string",
